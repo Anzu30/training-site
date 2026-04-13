@@ -1,0 +1,1496 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <meta name="description" content="ジムでのトレーニング中に推定1RM（最大挙上重量）を即座に算出。RPE計算、MAX記録、履歴グラフ、プレート計算機能付き。" />
+  <title>MaxCalc – 1RM 計算アプリ</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap"
+    rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+  <style>
+    /* ===== RESET & BASE ===== */
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    :root {
+      --bg0: #0b0b10;
+      --bg1: #111118;
+      --bg2: #1a1a26;
+      --bg3: #22223a;
+      --border: #2e2e48;
+      --accent: #7c3aed;
+      --accent-lt: #a78bfa;
+      --accent-grd: linear-gradient(135deg, #7c3aed 0%, #a855f7 50%, #d946ef 100%);
+      --green: #10b981;
+      --green-lt: #34d399;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --text0: #f1f1ff;
+      --text1: #c0c0d8;
+      --text2: #7878a0;
+      --radius-sm: 8px;
+      --radius-md: 14px;
+      --radius-lg: 20px;
+      --tab-h: 72px;
+      --header-h: 60px;
+    }
+
+    html {
+      font-size: 16px;
+      scroll-behavior: smooth;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg0);
+      color: var(--text0);
+      min-height: 100dvh;
+      overflow-x: hidden;
+      padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom));
+    }
+
+    /* ===== SCROLLBAR ===== */
+    ::-webkit-scrollbar {
+      width: 4px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: var(--border);
+      border-radius: 99px;
+    }
+
+    /* ===== HEADER ===== */
+    .app-header {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      height: var(--header-h);
+      background: rgba(11, 11, 16, 0.85);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .app-header .logo-icon {
+      width: 32px;
+      height: 32px;
+      background: var(--accent-grd);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+    }
+
+    .app-header h1 {
+      font-size: 1.2rem;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+    }
+
+    .app-header h1 span {
+      background: var(--accent-grd);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    /* ===== TAB BAR ===== */
+    .tab-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 200;
+      height: var(--tab-h);
+      padding-bottom: env(safe-area-inset-bottom);
+      background: rgba(17, 17, 24, 0.95);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-top: 1px solid var(--border);
+      display: flex;
+    }
+
+    .tab-btn {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      color: var(--text2);
+      font-family: inherit;
+      font-size: 0.6rem;
+      font-weight: 600;
+      letter-spacing: 0.2px;
+      transition: color 0.2s;
+      -webkit-tap-highlight-color: transparent;
+      padding: 0;
+    }
+
+    .tab-btn .tab-icon {
+      font-size: 1.3rem;
+      transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .tab-btn.active {
+      color: var(--accent-lt);
+    }
+
+    .tab-btn.active .tab-icon {
+      transform: translateY(-3px) scale(1.15);
+    }
+
+    /* ===== PAGES ===== */
+    .page {
+      display: none;
+      animation: fadeUp 0.3s ease;
+    }
+
+    .page.active {
+      display: block;
+    }
+
+    @keyframes fadeUp {
+      from {
+        opacity: 0;
+        transform: translateY(12px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .content-wrap {
+      max-width: 480px;
+      margin: 0 auto;
+      padding: 20px 16px 8px;
+    }
+
+    /* ===== SECTION CARD ===== */
+    .card {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+
+    .card-title {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--accent-lt);
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .card-title::before {
+      content: '';
+      display: block;
+      width: 3px;
+      height: 14px;
+      background: var(--accent-grd);
+      border-radius: 2px;
+    }
+
+    /* ===== METHOD TOGGLE ===== */
+    .method-toggle {
+      display: flex;
+      background: var(--bg3);
+      border-radius: var(--radius-sm);
+      padding: 4px;
+      gap: 4px;
+      margin-bottom: 20px;
+    }
+
+    .method-btn {
+      flex: 1;
+      padding: 10px 6px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text2);
+      font-family: inherit;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .method-btn.active {
+      background: var(--accent);
+      color: #fff;
+      box-shadow: 0 4px 12px rgba(124, 58, 237, 0.4);
+    }
+
+    /* ===== FORM ===== */
+    .form-row {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .form-group {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .form-group label {
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--text2);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .form-group input,
+    .form-group select {
+      width: 100%;
+      padding: 14px 16px;
+      background: var(--bg3);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-sm);
+      color: var(--text0);
+      font-family: inherit;
+      font-size: 1.05rem;
+      font-weight: 600;
+      transition: border-color 0.2s, box-shadow 0.2s;
+      -webkit-appearance: none;
+      appearance: none;
+      outline: none;
+    }
+
+    .form-group input:focus,
+    .form-group select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.18);
+    }
+
+    .form-group select option {
+      background: var(--bg3);
+    }
+
+    /* ===== CALC BUTTON ===== */
+    .calc-btn {
+      width: 100%;
+      padding: 16px;
+      background: var(--accent-grd);
+      border: none;
+      border-radius: var(--radius-md);
+      color: #fff;
+      font-family: inherit;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      margin-top: 4px;
+      letter-spacing: 0.2px;
+      transition: opacity 0.2s, transform 0.15s;
+      -webkit-tap-highlight-color: transparent;
+      box-shadow: 0 6px 20px rgba(124, 58, 237, 0.35);
+    }
+
+    .calc-btn:active {
+      transform: scale(0.97);
+      opacity: 0.9;
+    }
+
+    /* ===== RESULT DISPLAY ===== */
+    .result-main {
+      display: none;
+      text-align: center;
+      padding: 20px 0 8px;
+      animation: fadeUp 0.35s ease;
+    }
+
+    .result-main.visible {
+      display: block;
+    }
+
+    .result-label {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--text2);
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+    }
+
+    .result-value {
+      font-size: 4rem;
+      font-weight: 900;
+      line-height: 1;
+      background: var(--accent-grd);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin: 6px 0 2px;
+    }
+
+    .result-unit {
+      font-size: 1.2rem;
+      font-weight: 700;
+      color: var(--text2);
+    }
+
+    /* ===== MAX記録 PAGE ===== */
+    .max-save-btn {
+      width: 100%;
+      padding: 16px;
+      background: linear-gradient(135deg, #059669 0%, #10b981 100%);
+      border: none;
+      border-radius: var(--radius-md);
+      color: #fff;
+      font-family: inherit;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      margin-top: 4px;
+      transition: opacity 0.2s, transform 0.15s;
+      -webkit-tap-highlight-color: transparent;
+      box-shadow: 0 6px 20px rgba(16, 185, 129, 0.35);
+    }
+
+    .max-save-btn:active {
+      transform: scale(0.97);
+      opacity: 0.9;
+    }
+
+    /* ===== HISTORY PAGE ===== */
+    .filter-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      padding-bottom: 4px;
+    }
+
+    .filter-row::-webkit-scrollbar {
+      display: none;
+    }
+
+    .filter-chip {
+      flex-shrink: 0;
+      padding: 8px 16px;
+      background: var(--bg2);
+      border: 1.5px solid var(--border);
+      border-radius: 99px;
+      color: var(--text2);
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .filter-chip.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      box-shadow: 0 4px 12px rgba(124, 58, 237, 0.35);
+    }
+
+    .chart-card {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      margin-bottom: 16px;
+      position: relative;
+    }
+
+    .chart-title {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--text2);
+      margin-bottom: 16px;
+    }
+
+    .chart-wrap {
+      position: relative;
+      height: 200px;
+    }
+
+    .exercise-select-wrap {
+      margin-bottom: 12px;
+    }
+
+    /* ===== EXERCISE TAB PILLS ===== */
+    .exercise-pills {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .exercise-pill {
+      flex: 1;
+      padding: 10px 4px;
+      border: 1.5px solid var(--border);
+      background: var(--bg2);
+      border-radius: var(--radius-sm);
+      color: var(--text2);
+      font-family: inherit;
+      font-size: 0.75rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s;
+      text-align: center;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .exercise-pill.active {
+      border-color: var(--accent);
+      background: rgba(124, 58, 237, 0.15);
+      color: var(--accent-lt);
+      box-shadow: 0 2px 10px rgba(124, 58, 237, 0.2);
+    }
+
+    /* ===== RECORD LIST ===== */
+    .record-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .record-item {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      animation: fadeUp 0.25s ease;
+    }
+
+    .record-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .record-exercise {
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--text0);
+    }
+
+    .record-meta {
+      font-size: 0.72rem;
+      color: var(--text2);
+      margin-top: 3px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .record-value-wrap {
+      text-align: right;
+    }
+
+    .record-1rm {
+      font-size: 1.4rem;
+      font-weight: 900;
+      background: var(--accent-grd);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      white-space: nowrap;
+    }
+
+    .record-1rm-unit {
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: var(--text2);
+    }
+
+    .record-delete {
+      width: 36px;
+      height: 36px;
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      background: rgba(239, 68, 68, 0.08);
+      border-radius: 8px;
+      color: var(--red);
+      font-size: 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: all 0.2s;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .record-delete:active {
+      background: rgba(239, 68, 68, 0.2);
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 48px 24px;
+      color: var(--text2);
+    }
+
+    .empty-state .empty-icon {
+      font-size: 3rem;
+      margin-bottom: 12px;
+    }
+
+    .empty-state p {
+      font-size: 0.85rem;
+      line-height: 1.6;
+    }
+
+    /* ===== PLATE PAGE ===== */
+    .plate-type-toggle {
+      display: flex;
+      background: var(--bg3);
+      border-radius: var(--radius-sm);
+      padding: 4px;
+      gap: 4px;
+      margin-bottom: 20px;
+    }
+
+    .plate-type-btn {
+      flex: 1;
+      padding: 11px 6px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text2);
+      font-family: inherit;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .plate-type-btn.active {
+      background: var(--accent);
+      color: #fff;
+      box-shadow: 0 4px 12px rgba(124, 58, 237, 0.4);
+    }
+
+    .plate-result {
+      display: none;
+      animation: fadeUp 0.3s ease;
+      margin-top: 16px;
+    }
+
+    .plate-result.visible {
+      display: block;
+    }
+
+    .plate-visual {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      padding: 20px 0;
+      overflow-x: auto;
+      min-height: 120px;
+    }
+
+    .bar-shaft {
+      height: 14px;
+      width: 48px;
+      background: linear-gradient(180deg, #8a8a9a, #5a5a70);
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
+
+    .bar-collar {
+      width: 14px;
+      height: 40px;
+      background: linear-gradient(180deg, #6a6a80, #3a3a50);
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
+
+    .plate {
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.6rem;
+      font-weight: 700;
+      color: rgba(255, 255, 255, 0.9);
+      border: 2px solid rgba(255, 255, 255, 0.15);
+      flex-shrink: 0;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+      writing-mode: vertical-rl;
+      text-orientation: mixed;
+    }
+
+    .plate-list {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .plate-item {
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .plate-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 3px;
+      flex-shrink: 0;
+    }
+
+    .plate-item-label {
+      font-size: 0.85rem;
+      font-weight: 700;
+    }
+
+    .plate-item-count {
+      margin-left: auto;
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--accent-lt);
+    }
+
+    .plate-error {
+      text-align: center;
+      padding: 16px;
+      color: var(--red);
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    /* ===== TOAST ===== */
+    .toast {
+      position: fixed;
+      bottom: calc(var(--tab-h) + 20px);
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      border-radius: 99px;
+      padding: 10px 20px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text0);
+      z-index: 300;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s, transform 0.25s;
+      white-space: nowrap;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* ===== UTILITY ===== */
+    .mt8 {
+      margin-top: 8px;
+    }
+
+    .mt16 {
+      margin-top: 16px;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .section-head-title {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--text2);
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+    }
+
+    .badge {
+      font-size: 0.65rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      background: rgba(124, 58, 237, 0.2);
+      color: var(--accent-lt);
+      border-radius: 99px;
+    }
+
+    /* ===== RESPONSIVE ===== */
+    @media (min-width: 480px) {
+      .content-wrap {
+        padding: 24px 20px 8px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- ===== HEADER ===== -->
+  <header class="app-header">
+    <div class="logo-icon">🏋️</div>
+    <h1>Max<span>Calc</span></h1>
+  </header>
+
+  <!-- ===== PAGES ===== -->
+
+  <!-- PAGE 1: 計算機 -->
+  <div id="page-calc" class="page active">
+    <div class="content-wrap">
+
+      <div class="card">
+        <div class="card-title">推定1RM 計算</div>
+
+        <!-- 計算方法トグル -->
+        <div class="method-toggle" role="group" aria-label="計算方法">
+          <button class="method-btn active" id="btn-brzycki" onclick="setMethod('brzycki')">RM換算</button>
+          <button class="method-btn" id="btn-rpe" onclick="setMethod('rpe')">RPE法</button>
+        </div>
+
+        <!-- RM換算 入力 -->
+        <div id="form-standard">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="input-weight">重量 (kg)</label>
+              <input type="number" id="input-weight" inputmode="decimal" placeholder="100" min="0" step="0.5" />
+            </div>
+            <div class="form-group">
+              <label for="input-reps">レップ数</label>
+              <input type="number" id="input-reps" inputmode="numeric" placeholder="5" min="1" max="36" step="1" />
+            </div>
+          </div>
+        </div>
+
+        <!-- RPE 入力 -->
+        <div id="form-rpe" style="display:none;">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="input-weight-rpe">重量 (kg)</label>
+              <input type="number" id="input-weight-rpe" inputmode="decimal" placeholder="100" min="0" step="0.5" />
+            </div>
+            <div class="form-group">
+              <label for="input-reps-rpe">レップ数</label>
+              <input type="number" id="input-reps-rpe" inputmode="numeric" placeholder="5" min="1" max="10" step="1" />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="input-rpe">RPE</label>
+              <select id="input-rpe">
+                <option value="10">RPE 10.0</option>
+                <option value="9.5">RPE 9.5</option>
+                <option value="9" selected>RPE 9.0</option>
+                <option value="8.5">RPE 8.5</option>
+                <option value="8">RPE 8.0</option>
+                <option value="7.5">RPE 7.5</option>
+                <option value="7">RPE 7.0</option>
+                <option value="6.5">RPE 6.5</option>
+                <option value="6">RPE 6.0</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <button class="calc-btn" id="btn-calc" onclick="calculate()">計　算</button>
+
+        <!-- 結果表示 -->
+        <div class="result-main" id="result-main">
+          <div class="result-label">推定 1RM</div>
+          <div class="result-value" id="result-value">0</div>
+          <div class="result-unit">kg</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- PAGE 2: MAX記録 -->
+  <div id="page-max" class="page">
+    <div class="content-wrap">
+
+      <div class="card">
+        <div class="card-title">MAX 記録</div>
+
+        <div class="form-group" style="margin-bottom: 12px;">
+          <label for="max-exercise">種目</label>
+          <select id="max-exercise">
+            <option value="ベンチプレス">ベンチプレス</option>
+            <option value="スクワット">スクワット</option>
+            <option value="デッドリフト">デッドリフト</option>
+          </select>
+        </div>
+
+        <div class="form-group" style="margin-bottom: 16px;">
+          <label for="max-weight">重量 (kg)</label>
+          <input type="number" id="max-weight" inputmode="decimal" placeholder="100" min="0" step="0.5" />
+        </div>
+
+        <button class="max-save-btn" onclick="saveMaxRecord()">記　録</button>
+
+        <div class="save-success" id="max-save-success" style="
+        margin-top: 10px; padding: 8px 12px;
+        background: rgba(16,185,129,0.1); border: 1px solid rgba(16,185,129,0.3);
+        border-radius: 8px; color: #34d399; font-size: 0.78rem; font-weight: 600;
+        display: none; animation: fadeUp 0.2s ease;
+      ">✓ MAX記録を保存しました！</div>
+      </div>
+
+      <!-- 直近のMAX記録プレビュー -->
+      <div class="section-head">
+        <span class="section-head-title">直近の記録</span>
+      </div>
+      <div id="max-preview-list" class="record-list">
+        <div class="empty-state">
+          <div class="empty-icon">🏆</div>
+          <p>まだ記録がありません。<br>上のフォームから記録を追加してください。</p>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- PAGE 3: 履歴/グラフ -->
+  <div id="page-history" class="page">
+    <div class="content-wrap">
+
+      <!-- グラフカード -->
+      <div class="chart-card">
+        <div class="chart-title">📈 MAX推移グラフ</div>
+
+        <!-- 種目ピル選択 -->
+        <div class="exercise-pills" role="group" aria-label="種目選択">
+          <button class="exercise-pill active" id="pill-bench" onclick="setExercise('ベンチプレス')">ベンチプレス</button>
+          <button class="exercise-pill" id="pill-squat" onclick="setExercise('スクワット')">スクワット</button>
+          <button class="exercise-pill" id="pill-deadlift" onclick="setExercise('デッドリフト')">デッドリフト</button>
+        </div>
+
+        <!-- 期間フィルタ -->
+        <div class="filter-row" role="group" aria-label="期間フィルター">
+          <button class="filter-chip active" id="chip-1m" onclick="setPeriod('1m')">1ヶ月</button>
+          <button class="filter-chip" id="chip-3m" onclick="setPeriod('3m')">3ヶ月</button>
+          <button class="filter-chip" id="chip-all" onclick="setPeriod('all')">全期間</button>
+        </div>
+
+        <div class="chart-wrap">
+          <canvas id="progress-chart"></canvas>
+        </div>
+      </div>
+
+      <!-- 記録リスト -->
+      <div class="section-head">
+        <span class="section-head-title">記録一覧</span>
+        <span class="badge" id="record-count-badge">0件</span>
+      </div>
+      <div class="record-list" id="record-list">
+        <div class="empty-state">
+          <div class="empty-icon">📋</div>
+          <p>まだ記録がありません。<br>MAX記録タブから記録を追加してください。</p>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- PAGE 4: プレート計算機 -->
+  <div id="page-plate" class="page">
+    <div class="content-wrap">
+
+      <div class="card">
+        <div class="card-title">プレート計算機</div>
+
+        <div class="plate-type-toggle" role="group" aria-label="プレートタイプ">
+          <button class="plate-type-btn active" id="btn-lifter" onclick="setPlateType('lifter')">リフター用</button>
+          <button class="plate-type-btn" id="btn-general" onclick="setPlateType('general')">一般用</button>
+        </div>
+
+        <div class="form-group" style="margin-bottom: 12px;">
+          <label for="input-target">ターゲット重量 (kg)</label>
+          <input type="number" id="input-target" inputmode="decimal" placeholder="140" min="20" step="0.5" />
+        </div>
+        <div class="form-group" style="margin-bottom: 16px;">
+          <label for="input-barweight">シャフト重量 (kg)</label>
+          <input type="number" id="input-barweight" inputmode="decimal" value="20" min="0" step="0.5" />
+        </div>
+
+        <button class="calc-btn" onclick="calcPlate()">プレートを計算</button>
+
+        <!-- プレート結果 -->
+        <div class="plate-result" id="plate-result">
+          <!-- ビジュアル表示 -->
+          <div class="plate-visual" id="plate-visual"></div>
+
+          <!-- プレートリスト -->
+          <div class="section-head mt8">
+            <span class="section-head-title">片側プレート構成</span>
+          </div>
+          <div class="plate-list" id="plate-list"></div>
+          <div class="plate-error" id="plate-error" style="display:none;"></div>
+        </div>
+      </div>
+
+      <!-- プレート在庫情報 -->
+      <div class="card">
+        <div class="card-title">プレート種別</div>
+        <div style="font-size:0.82rem; color: var(--text2); line-height: 1.9;">
+          <strong style="color: var(--accent-lt);">リフター用</strong><br>
+          25kg / 15kg / 10kg / 5kg / 2.5kg / 1.25kg<br><br>
+          <strong style="color: var(--green-lt);">一般用</strong><br>
+          20kg / 15kg / 10kg / 5kg / 2.5kg / 1.25kg
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ===== TAB BAR (4 tabs) ===== -->
+  <nav class="tab-bar" role="navigation" aria-label="メインナビゲーション">
+    <button class="tab-btn active" id="tab-calc" onclick="switchTab('calc')" aria-label="計算機">
+      <span class="tab-icon">🧮</span>
+      <span>計算機</span>
+    </button>
+    <button class="tab-btn" id="tab-max" onclick="switchTab('max')" aria-label="MAX記録">
+      <span class="tab-icon">🏆</span>
+      <span>MAX記録</span>
+    </button>
+    <button class="tab-btn" id="tab-history" onclick="switchTab('history')" aria-label="履歴グラフ">
+      <span class="tab-icon">📊</span>
+      <span>履歴/グラフ</span>
+    </button>
+    <button class="tab-btn" id="tab-plate" onclick="switchTab('plate')" aria-label="プレート計算機">
+      <span class="tab-icon">🔧</span>
+      <span>プレート</span>
+    </button>
+  </nav>
+
+  <!-- ===== TOAST ===== -->
+  <div class="toast" id="toast"></div>
+
+  <script>
+    /* ============================================================
+       STATE
+       ============================================================ */
+    let currentMethod = 'brzycki';
+    let currentPlateType = 'lifter';
+    let currentPeriod = '1m';
+    let currentExercise = 'ベンチプレス';
+    let progressChart = null;
+
+    const EXERCISES = ['ベンチプレス', 'スクワット', 'デッドリフト'];
+    const EXERCISE_PILL_IDS = {
+      'ベンチプレス': 'pill-bench',
+      'スクワット': 'pill-squat',
+      'デッドリフト': 'pill-deadlift',
+    };
+
+    /* ============================================================
+       RPE TABLE (Mike Tuchscherer準拠)
+       ============================================================ */
+    const RPE_TABLE = {
+      '10': [null, 1.000, 0.955, 0.922, 0.892, 0.863, 0.837, 0.811, 0.786, 0.762, 0.739],
+      '9.5': [null, 0.978, 0.939, 0.907, 0.878, 0.851, 0.824, 0.799, 0.774, 0.751, 0.723],
+      '9': [null, 0.955, 0.922, 0.892, 0.863, 0.837, 0.811, 0.786, 0.762, 0.739, 0.707],
+      '8.5': [null, 0.939, 0.907, 0.878, 0.851, 0.824, 0.799, 0.774, 0.751, 0.723, 0.680],
+      '8': [null, 0.922, 0.892, 0.863, 0.837, 0.811, 0.786, 0.762, 0.739, 0.707, 0.655],
+      '7.5': [null, 0.907, 0.878, 0.851, 0.824, 0.799, 0.774, 0.751, 0.723, 0.680, null],
+      '7': [null, 0.892, 0.863, 0.837, 0.811, 0.786, 0.762, 0.739, 0.707, 0.655, null],
+      '6.5': [null, 0.878, 0.851, 0.824, 0.799, 0.774, 0.751, 0.723, 0.680, null, null],
+      '6': [null, 0.863, 0.837, 0.811, 0.786, 0.762, 0.739, 0.707, 0.655, null, null],
+    };
+
+    /* ============================================================
+       PLATE CONFIGS
+       ============================================================ */
+    const PLATES = {
+      lifter: [25, 15, 10, 5, 2.5, 1.25],
+      general: [20, 15, 10, 5, 2.5, 1.25],
+    };
+    const PLATE_COLORS = {
+      25: '#dc2626', 20: '#2563eb', 15: '#d97706',
+      10: '#16a34a', 5: '#7c3aed', 2.5: '#0891b2', 1.25: '#6d28d9',
+    };
+    const PLATE_HEIGHTS = { 25: 110, 20: 100, 15: 88, 10: 72, 5: 58, 2.5: 46, 1.25: 36 };
+    const PLATE_WIDTHS = { 25: 22, 20: 20, 15: 18, 10: 16, 5: 14, 2.5: 12, 1.25: 10 };
+
+    /* ============================================================
+       TAB SWITCHING
+       ============================================================ */
+    function switchTab(tab) {
+      ['calc', 'max', 'history', 'plate'].forEach(t => {
+        document.getElementById(`page-${t}`).classList.toggle('active', t === tab);
+        document.getElementById(`tab-${t}`).classList.toggle('active', t === tab);
+      });
+      if (tab === 'history') refreshHistory();
+      if (tab === 'max') refreshMaxPreview();
+    }
+
+    /* ============================================================
+       METHOD TOGGLE (計算機)
+       ============================================================ */
+    function setMethod(method) {
+      currentMethod = method;
+      ['brzycki', 'rpe'].forEach(m => {
+        const el = document.getElementById(`btn-${m}`);
+        if (el) el.classList.toggle('active', m === method);
+      });
+      document.getElementById('form-standard').style.display = (method !== 'rpe') ? '' : 'none';
+      document.getElementById('form-rpe').style.display = (method === 'rpe') ? '' : 'none';
+      document.getElementById('result-main').classList.remove('visible');
+    }
+
+    /* ============================================================
+       CALCULATION
+       ============================================================ */
+    function calculate() {
+      let weight, reps, rpe, estimated1RM;
+
+      if (currentMethod !== 'rpe') {
+        weight = parseFloat(document.getElementById('input-weight').value);
+        reps = parseInt(document.getElementById('input-reps').value);
+        if (!weight || !reps || weight <= 0 || reps < 1) {
+          showToast('⚠️ 重量とレップ数を入力してください');
+          return;
+        }
+        if (reps === 1) {
+          estimated1RM = weight;
+        } else {
+          if (reps >= 37) { showToast('⚠️ レップ数37未満で使用してください'); return; }
+          estimated1RM = weight * (36 / (37 - reps));
+        }
+      } else {
+        weight = parseFloat(document.getElementById('input-weight-rpe').value);
+        reps = parseInt(document.getElementById('input-reps-rpe').value);
+        rpe = document.getElementById('input-rpe').value;
+        if (!weight || !reps || weight <= 0 || reps < 1) {
+          showToast('⚠️ 重量とレップ数を入力してください');
+          return;
+        }
+        const rpeRow = RPE_TABLE[rpe];
+        if (!rpeRow || reps > 10 || !rpeRow[reps]) {
+          showToast('⚠️ この RPE × レップ数の組み合わせは未対応です');
+          return;
+        }
+        estimated1RM = weight / rpeRow[reps];
+      }
+
+      estimated1RM = Math.round(estimated1RM * 10) / 10;
+      animateValue('result-value', 0, estimated1RM, 600);
+      document.getElementById('result-main').classList.add('visible');
+    }
+
+    function animateValue(id, start, end, duration) {
+      const el = document.getElementById(id);
+      const startTime = performance.now();
+      function update(now) {
+        const elapsed = now - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        el.textContent = (start + (end - start) * eased).toFixed(1);
+        if (progress < 1) requestAnimationFrame(update);
+      }
+      requestAnimationFrame(update);
+    }
+
+    /* ============================================================
+       MAX記録 STORAGE
+       key: 'maxcalc_max_{exercise}'
+       ============================================================ */
+    function getMaxRecords(exercise) {
+      try {
+        const key = `maxcalc_max_${exercise}`;
+        return JSON.parse(localStorage.getItem(key)) || [];
+      } catch { return []; }
+    }
+
+    function saveMaxRecord() {
+      const exercise = document.getElementById('max-exercise').value;
+      const weight = parseFloat(document.getElementById('max-weight').value);
+
+      if (!weight || weight <= 0) {
+        showToast('⚠️ 重量を入力してください');
+        return;
+      }
+
+      const now = new Date();
+      const record = {
+        id: crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(),
+        date: now.toISOString().slice(0, 10),
+        createdAt: now.toISOString(), // ソート用タイムスタンプ
+        exercise,
+        weight,
+      };
+
+      const key = `maxcalc_max_${exercise}`;
+      const records = getMaxRecords(exercise);
+      records.push(record); // 末尾に追加（createdAtでソートするため順序不問）
+      localStorage.setItem(key, JSON.stringify(records));
+
+      document.getElementById('max-weight').value = '';
+      const suc = document.getElementById('max-save-success');
+      suc.style.display = 'block';
+      setTimeout(() => { suc.style.display = 'none'; }, 2500);
+      showToast(`✓ ${exercise}の記録を保存しました！`);
+      refreshMaxPreview();
+    }
+
+    function deleteMaxRecord(exercise, id) {
+      const key = `maxcalc_max_${exercise}`;
+      const records = getMaxRecords(exercise).filter(r => r.id !== id);
+      localStorage.setItem(key, JSON.stringify(records));
+      refreshMaxPreview();
+      refreshHistory();
+      showToast('🗑️ 削除しました');
+    }
+
+    /* ============================================================
+       MAX記録タブ プレビュー
+       ============================================================ */
+    function refreshMaxPreview() {
+      const list = document.getElementById('max-preview-list');
+      // 全種目の記録を集めて新しい順に表示（最大10件）
+      let all = [];
+      EXERCISES.forEach(ex => {
+        getMaxRecords(ex).forEach(r => all.push(r));
+      });
+      all.sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+      all = all.slice(0, 10);
+
+      if (all.length === 0) {
+        list.innerHTML = `
+      <div class="empty-state">
+        <div class="empty-icon">🏆</div>
+        <p>まだ記録がありません。<br>上のフォームから記録を追加してください。</p>
+      </div>`;
+        return;
+      }
+
+      list.innerHTML = all.map(r => `
+    <div class="record-item" id="mxrec-${r.id}">
+      <div class="record-info">
+        <div class="record-exercise">${escHtml(r.exercise)}</div>
+        <div class="record-meta">${r.date}</div>
+      </div>
+      <div class="record-value-wrap">
+        <div class="record-1rm">${r.weight}</div>
+        <div class="record-1rm-unit">kg</div>
+      </div>
+      <button class="record-delete" onclick="deleteMaxRecord('${escHtml(r.exercise)}','${r.id}')" aria-label="削除">✕</button>
+    </div>`).join('');
+    }
+
+    /* ============================================================
+       HISTORY PAGE
+       ============================================================ */
+    function setExercise(ex) {
+      currentExercise = ex;
+      Object.entries(EXERCISE_PILL_IDS).forEach(([name, pillId]) => {
+        document.getElementById(pillId).classList.toggle('active', name === ex);
+      });
+      refreshHistory();
+    }
+
+    function setPeriod(period) {
+      currentPeriod = period;
+      ['1m', '3m', 'all'].forEach(p => {
+        document.getElementById(`chip-${p}`).classList.toggle('active', p === period);
+      });
+      updateGraph();
+      renderRecordList();
+    }
+
+    function refreshHistory() {
+      updateGraph();
+      renderRecordList();
+    }
+
+    function getFilteredRecords() {
+      let records = getMaxRecords(currentExercise);
+
+      // 期間フィルター（古い順→左、新しい順→右）
+      const now = new Date();
+      if (currentPeriod !== 'all') {
+        const months = currentPeriod === '1m' ? 1 : 3;
+        const cutoff = new Date(now.getFullYear(), now.getMonth() - months, now.getDate());
+        records = records.filter(r => new Date(r.date) >= cutoff);
+      }
+
+      // 昇順ソート：日付→保存時刻（古い=左、新しい=右）
+      return [...records].sort((a, b) => {
+        const dateCmp = a.date.localeCompare(b.date);
+        if (dateCmp !== 0) return dateCmp;
+        // 同じ日付の場合は保存時刻で比較
+        return (a.createdAt || '').localeCompare(b.createdAt || '');
+      });
+    }
+
+    function updateGraph() {
+      const records = getFilteredRecords();
+      const labels = records.map(r => r.date.slice(5)); // MM-DD
+      const data = records.map(r => r.weight);
+
+      if (progressChart) progressChart.destroy();
+      const ctx = document.getElementById('progress-chart').getContext('2d');
+
+      progressChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [{
+            label: `${currentExercise} MAX (kg)`,
+            data,
+            borderColor: '#a78bfa',
+            backgroundColor: function (context) {
+              const chart = context.chart;
+              const { ctx: c, chartArea } = chart;
+              if (!chartArea) return 'transparent';
+              const gradient = c.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
+              gradient.addColorStop(0, 'rgba(167,139,250,0.3)');
+              gradient.addColorStop(1, 'rgba(167,139,250,0.0)');
+              return gradient;
+            },
+            borderWidth: 2.5,
+            pointBackgroundColor: '#a78bfa',
+            pointBorderColor: '#1a1a26',
+            pointBorderWidth: 2,
+            pointRadius: 5,
+            pointHoverRadius: 7,
+            fill: true,
+            tension: 0.4,
+          }],
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: '#1a1a26',
+              borderColor: '#2e2e48',
+              borderWidth: 1,
+              titleColor: '#a78bfa',
+              bodyColor: '#f1f1ff',
+              padding: 12,
+              callbacks: { label: ctx => ` ${ctx.raw} kg` },
+            },
+          },
+          scales: {
+            x: {
+              grid: { color: 'rgba(46,46,72,0.5)' },
+              ticks: { color: '#7878a0', font: { size: 11 } },
+            },
+            y: {
+              grid: { color: 'rgba(46,46,72,0.5)' },
+              ticks: { color: '#7878a0', font: { size: 11 }, callback: v => v + ' kg' },
+            },
+          },
+        },
+      });
+    }
+
+    function renderRecordList() {
+      // 新しい順で表示
+      const allRecs = getMaxRecords(currentExercise)
+        .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+
+      // フィルター適用
+      const now = new Date();
+      let filtered = allRecs;
+      if (currentPeriod !== 'all') {
+        const months = currentPeriod === '1m' ? 1 : 3;
+        const cutoff = new Date(now.getFullYear(), now.getMonth() - months, now.getDate());
+        filtered = allRecs.filter(r => new Date(r.date) >= cutoff);
+      }
+
+      const list = document.getElementById('record-list');
+      document.getElementById('record-count-badge').textContent = `${filtered.length}件`;
+
+      if (filtered.length === 0) {
+        list.innerHTML = `
+      <div class="empty-state">
+        <div class="empty-icon">📋</div>
+        <p>${currentExercise}の記録がありません。<br>MAX記録タブから追加してください。</p>
+      </div>`;
+        return;
+      }
+
+      list.innerHTML = filtered.map(r => `
+    <div class="record-item">
+      <div class="record-info">
+        <div class="record-exercise">${escHtml(r.exercise)}</div>
+        <div class="record-meta">${r.date}</div>
+      </div>
+      <div class="record-value-wrap">
+        <div class="record-1rm">${r.weight}</div>
+        <div class="record-1rm-unit">kg</div>
+      </div>
+      <button class="record-delete" onclick="deleteMaxRecord('${escHtml(r.exercise)}','${r.id}')" aria-label="削除">✕</button>
+    </div>`).join('');
+    }
+
+    function escHtml(str) {
+      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    /* ============================================================
+       PLATE CALCULATOR
+       ============================================================ */
+    function setPlateType(type) {
+      currentPlateType = type;
+      document.getElementById('btn-lifter').classList.toggle('active', type === 'lifter');
+      document.getElementById('btn-general').classList.toggle('active', type === 'general');
+      document.getElementById('plate-result').classList.remove('visible');
+    }
+
+    function calcPlate() {
+      const target = parseFloat(document.getElementById('input-target').value);
+      const barWeight = parseFloat(document.getElementById('input-barweight').value) || 20;
+
+      if (!target || target <= barWeight) {
+        showToast(`⚠️ シャフト重量(${barWeight}kg)より重い値を入力してください`);
+        return;
+      }
+
+      const oneSide = (target - barWeight) / 2;
+      const plateSet = PLATES[currentPlateType];
+
+      const result = [];
+      let remaining = oneSide;
+      for (const plate of plateSet) {
+        const count = Math.floor(Math.round(remaining / plate * 1000) / 1000);
+        if (count > 0) {
+          result.push({ kg: plate, count });
+          remaining -= plate * count;
+          remaining = Math.round(remaining * 1000) / 1000;
+        }
+      }
+
+      if (remaining > 0.001) {
+        document.getElementById('plate-error').textContent =
+          `⚠️ このプレートセットでは ${target}kg を正確に構成できません（${remaining.toFixed(3)}kg 残余）`;
+        document.getElementById('plate-error').style.display = '';
+      } else {
+        document.getElementById('plate-error').style.display = 'none';
+      }
+
+      renderPlateVisual(result, barWeight);
+      renderPlateList(result);
+      document.getElementById('plate-result').classList.add('visible');
+    }
+
+    function renderPlateVisual(result, barWeight) {
+      const visual = document.getElementById('plate-visual');
+      visual.innerHTML = '';
+
+      const allPlates = [];
+      result.forEach(({ kg, count }) => {
+        for (let i = 0; i < count; i++) allPlates.push(kg);
+      });
+
+      [...allPlates].reverse().forEach(kg => visual.appendChild(createPlateEl(kg)));
+
+      const collar = document.createElement('div');
+      collar.className = 'bar-collar';
+      visual.appendChild(collar);
+
+      const shaft = document.createElement('div');
+      shaft.className = 'bar-shaft';
+      shaft.textContent = `${barWeight}kg`;
+      shaft.style.cssText = 'display:flex;align-items:center;justify-content:center;font-size:0.55rem;font-weight:700;color:#c0c0d8;';
+      visual.appendChild(shaft);
+
+      const collar2 = document.createElement('div');
+      collar2.className = 'bar-collar';
+      visual.appendChild(collar2);
+
+      allPlates.forEach(kg => visual.appendChild(createPlateEl(kg)));
+    }
+
+    function createPlateEl(kg) {
+      const el = document.createElement('div');
+      el.className = 'plate';
+      el.textContent = kg;
+      el.style.background = PLATE_COLORS[kg] || '#4a4a70';
+      el.style.height = (PLATE_HEIGHTS[kg] || 60) + 'px';
+      el.style.width = (PLATE_WIDTHS[kg] || 12) + 'px';
+      return el;
+    }
+
+    function renderPlateList(result) {
+      const list = document.getElementById('plate-list');
+      if (result.length === 0) {
+        list.innerHTML = '<div class="plate-error">プレート不要（シャフトのみ）</div>';
+        return;
+      }
+      list.innerHTML = result.map(({ kg, count }) => `
+    <div class="plate-item">
+      <div class="plate-dot" style="background:${PLATE_COLORS[kg] || '#4a4a70'}"></div>
+      <span class="plate-item-label">${kg} kg</span>
+      <span class="plate-item-count">× ${count}</span>
+    </div>`).join('');
+    }
+
+    /* ============================================================
+       TOAST
+       ============================================================ */
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 2500);
+    }
+
+    /* ============================================================
+       INIT
+       ============================================================ */
+    document.addEventListener('DOMContentLoaded', () => {
+      ['input-weight', 'input-reps', 'input-weight-rpe', 'input-reps-rpe'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('keydown', e => { if (e.key === 'Enter') calculate(); });
+      });
+      document.getElementById('max-weight').addEventListener('keydown', e => {
+        if (e.key === 'Enter') saveMaxRecord();
+      });
+      document.getElementById('input-target').addEventListener('keydown', e => {
+        if (e.key === 'Enter') calcPlate();
+      });
+    });
+  </script>
+</body>
+
+</html>
